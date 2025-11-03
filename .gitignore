@@ -1,9 +1,6 @@
 .DS_Store
 __pycache__/
 *.pyc
-weights/
 .venv/
+weights/
 results/
-utils/__pycache__/util_common.cpython-310.pyc
-utils/__pycache__/util_image.cpython-310.pyc
-utils/__pycache__/util_net.cpython-310.pyc

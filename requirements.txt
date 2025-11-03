@@ -17,4 +17,4 @@ tqdm
 albumentations
 einops
 imageio
-transformers
+transformers<4.36.0

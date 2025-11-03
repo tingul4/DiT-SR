@@ -1,0 +1,1 @@
+CUDA_VISIBLE_DEVICES=3 torchrun --standalone --nproc_per_node=1 --nnodes=1 main.py --cfg_path configs/realsr_DiT.yaml --save_dir results/

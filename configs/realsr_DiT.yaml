@@ -43,7 +43,7 @@ diffusion:
 
 autoencoder:
   target: ldm.models.autoencoder.VQModelTorch
-  ckpt_path: weights/autoencoder_vq_f4.pth
+  ckpt_path: weights/RealSR/autoencoder_vq_f4.pth
   use_fp16: True
   params:
     embed_dim: 3
@@ -97,11 +97,11 @@ data:
       # dir_paths: ['/data/imagenet/train/']
       txt_file_path: [
                      'data_list/LSDIR_train.txt',
-                     'data_list/ffhq1024_roma_10k.txt',
-                     'data_list/Flickr2K.txt',
-                     'data_list/DIV2K.txt',
-                     'data_list/DIV8K.txt',
-                     'data_list/OST300.txt',
+                    #  'data_list/ffhq1024_roma_10k.txt',
+                    #  'data_list/Flickr2K.txt',
+                    #  'data_list/DIV2K.txt',
+                    #  'data_list/DIV8K.txt',
+                    #  'data_list/OST300.txt',
                      ]  
       im_exts: ['JPEG', ]
       io_backend:
@@ -132,13 +132,13 @@ data:
   val:
     type: base
     params:
-      dir_path: testdata/Val_SR/lq
+      dir_path: /raid/ming/DiT-SR/data/LSDIR/val/X4
       im_exts: png
       transform_type: default
       transform_kwargs:
           mean: 0.5
           std: 0.5
-      extra_dir_path: testdata/Val_SR/gt
+      extra_dir_path: /raid/ming/DiT-SR/data/LSDIR/val/HR
       extra_transform_type: default
       extra_transform_kwargs:
           mean: 0.5

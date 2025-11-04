@@ -29,7 +29,7 @@ import torch.distributed as dist
 import torch.multiprocessing as mp
 import torchvision.utils as vutils
 from torch.nn.parallel import DistributedDataParallel as DDP
-
+from torch.utils.tensorboard import SummaryWriter
 
 class TrainerBase:
     def __init__(self, configs):
@@ -817,7 +817,8 @@ class TrainerDifIR(TrainerBase):
                             )
                 log_str += 'lr:{:.2e}'.format(self.optimizer.param_groups[0]['lr'])
                 self.logger.info(log_str)
-                self.logging_metric(self.loss_mean, tag='Loss', phase=phase, add_global_step=True)
+                loss_dict_scalar = {k: v.mean().item() for k, v in self.loss_mean.items()}
+                self.logging_metric(loss_dict_scalar, tag='Loss', phase=phase, add_global_step=True)
             if self.current_iters % self.configs.train.log_freq[1] == 0:
                 self.logging_image(batch['lq'], tag='lq', phase=phase, add_global_step=False)
                 self.logging_image(batch['gt'], tag='gt', phase=phase, add_global_step=False)

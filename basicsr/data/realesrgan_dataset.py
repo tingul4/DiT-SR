@@ -29,7 +29,7 @@ def readline_txt(txt_file):
         with open(txt_file_current, 'r') as ff:
             out.extend([x[:-1] for x in ff.readlines()])
 
-    return out[:2000] # limit to 2000 images for faster training in DiT-SR
+    return out
 
 @DATASET_REGISTRY.register(suffix='basicsr')
 class RealESRGANDataset(data.Dataset):

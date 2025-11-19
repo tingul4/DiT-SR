@@ -206,6 +206,127 @@ class PatchMerging(nn.Module):
 
         return x
 
+class DifferentialWindowAttention(nn.Module):
+    r""" 
+    Differential Window Attention with relative position bias.
+    Combines Differential Attention mechanism with Swin's windowed approach.
+    
+    Args:
+        dim (int): Number of input channels.
+        window_size (tuple[int]): Window size.
+        num_heads (int): Number of attention heads.
+        qkv_bias (bool): Add bias to qkv projections.
+        qk_scale (float | None): Override qk scale.
+        attn_drop (float): Attention dropout rate.
+        proj_drop (float): Projection dropout rate.
+    """
+    
+    def __init__(self, dim, window_size, num_heads, qkv_bias=True, qk_scale=None, attn_drop=0., proj_drop=0.):
+        super().__init__()
+        self.dim = dim
+        self.window_size = window_size
+        self.num_heads = num_heads
+        head_dim = dim // num_heads
+        self.scale = qk_scale or head_dim ** -0.5
+        
+        # Relative position bias (same as original)
+        self.relative_position_bias_table = nn.Parameter(
+            torch.zeros((2 * window_size[0] - 1) * (2 * window_size[1] - 1), num_heads)
+        )
+        
+        coords_h = torch.arange(self.window_size[0])
+        coords_w = torch.arange(self.window_size[1])
+        coords = torch.stack(torch.meshgrid([coords_h, coords_w]))
+        coords_flatten = torch.flatten(coords, 1)
+        relative_coords = coords_flatten[:, :, None] - coords_flatten[:, None, :]
+        relative_coords = relative_coords.permute(1, 2, 0).contiguous()
+        relative_coords[:, :, 0] += self.window_size[0] - 1
+        relative_coords[:, :, 1] += self.window_size[1] - 1
+        relative_coords[:, :, 0] *= 2 * self.window_size[1] - 1
+        relative_position_index = relative_coords.sum(-1)
+        self.register_buffer("relative_position_index", relative_position_index)
+        
+        # Differential Attention: 需要兩組 QKV
+        self.qkv1 = nn.Linear(dim, dim * 3, bias=qkv_bias)
+        self.qkv2 = nn.Linear(dim, dim * 3, bias=qkv_bias)
+        
+        # Learnable lambda for differential weighting
+        self.lambda_param = nn.Parameter(torch.zeros(num_heads, 1, 1))
+        
+        self.attn_drop = nn.Dropout(attn_drop)
+        self.proj = nn.Linear(dim, dim)
+        self.proj_drop = nn.Dropout(proj_drop)
+        
+        trunc_normal_(self.relative_position_bias_table, std=.02)
+        self.softmax = nn.Softmax(dim=-1)
+    
+    def forward(self, x, mask=None):
+        """
+        Args:
+            x: [num_windows*B, N, C]
+            mask: [num_windows, N, N] or None
+        """
+        B_, N, C = x.shape
+        
+        # 第一組 QKV
+        qkv1 = self.qkv1(x).reshape(B_, N, 3, self.num_heads, C // self.num_heads).permute(2, 0, 3, 1, 4)
+        q1, k1, v1 = qkv1[0], qkv1[1], qkv1[2]  # [B_, num_heads, N, head_dim]
+        
+        # 第二組 QKV
+        qkv2 = self.qkv2(x).reshape(B_, N, 3, self.num_heads, C // self.num_heads).permute(2, 0, 3, 1, 4)
+        q2, k2, v2 = qkv2[0], qkv2[1], qkv2[2]
+        
+        # Scaled dot-product attention
+        q1 = q1 * self.scale
+        q2 = q2 * self.scale
+        
+        attn1 = (q1 @ k1.transpose(-2, -1))
+        attn2 = (q2 @ k2.transpose(-2, -1))
+        
+        # Add relative position bias
+        relative_position_bias = self.relative_position_bias_table[
+            self.relative_position_index.view(-1)
+        ].view(
+            self.window_size[0] * self.window_size[1],
+            self.window_size[0] * self.window_size[1],
+            -1
+        )
+        relative_position_bias = relative_position_bias.permute(2, 0, 1).contiguous()
+        
+        attn1 = attn1 + relative_position_bias.unsqueeze(0)
+        attn2 = attn2 + relative_position_bias.unsqueeze(0)
+        
+        # Apply mask (for shifted window)
+        if mask is not None:
+            nW = mask.shape[0]
+            attn1 = attn1.view(B_ // nW, nW, self.num_heads, N, N) + mask.unsqueeze(1).unsqueeze(0)
+            attn2 = attn2.view(B_ // nW, nW, self.num_heads, N, N) + mask.unsqueeze(1).unsqueeze(0)
+            attn1 = attn1.view(-1, self.num_heads, N, N)
+            attn2 = attn2.view(-1, self.num_heads, N, N)
+        
+        # Softmax
+        attn1 = self.softmax(attn1)
+        attn2 = self.softmax(attn2)
+        
+        attn1 = self.attn_drop(attn1)
+        attn2 = self.attn_drop(attn2)
+        
+        # Differential Attention: output1 - λ * output2
+        # lambda_param: [num_heads, 1, 1] -> broadcast to [B_, num_heads, N, head_dim]
+        lambda_q = self.lambda_param.exp().unsqueeze(0)  # [1, num_heads, 1, 1]
+        
+        x1 = (attn1 @ v1)  # [B_, num_heads, N, head_dim]
+        x2 = (attn2 @ v2)
+        
+        # Differential combination
+        x = x1 - lambda_q * x2
+        
+        # Reshape and project
+        x = x.transpose(1, 2).contiguous().reshape(B_, N, C)
+        x = self.proj(x)
+        x = self.proj_drop(x)
+        
+        return x
 
 class PatchEmbed(nn.Module):
     r""" Image to Patch Embedding

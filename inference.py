@@ -40,11 +40,11 @@ def get_configs(args):
         if 'vqf8' in args.config_path:
             vqgan_path = 'weights/vq_f8.ckpt'
         else:
-            vqgan_path = ckpt_dir / f'autoencoder_vq_f4.pth'
+            vqgan_path = ckpt_dir / 'RealSR' / f'autoencoder_vq_f4.pth'
         configs = OmegaConf.load(args.config_path)
         ckpt_path = args.ckpt_path
     elif args.task == 'faceir':
-        vqgan_path = ckpt_dir / f'ffhq512_vq_f8_dim8_face.pth'
+        vqgan_path = ckpt_dir / 'FaceRestoration' / f'ffhq512_vq_f8_dim8_face.pth'
         configs = OmegaConf.load(args.config_path)
         ckpt_path = args.ckpt_path
     else:

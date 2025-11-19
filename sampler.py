@@ -55,19 +55,19 @@ class BaseSampler:
         torch.cuda.manual_seed_all(seed)
 
     def setup_dist(self, gpu_id=None):
-        num_gpus = torch.cuda.device_count()
-
-        if num_gpus > 1:
-            # if mp.get_start_method(allow_none=True) is None:
-                # mp.set_start_method('spawn')
-            # rank = int(os.environ['LOCAL_RANK'])
-            # torch.cuda.set_device(rank % num_gpus)
-            # dist.init_process_group(backend='nccl', init_method='env://')
-            rank = 0
-            torch.cuda.set_device(rank)
-
-        self.num_gpus = num_gpus
-        self.rank = int(os.environ['LOCAL_RANK']) if num_gpus > 1 else 0
+        if 'LOCAL_RANK' in os.environ:
+            # Distributed training is active
+            num_gpus = torch.cuda.device_count()
+            self.rank = int(os.environ['LOCAL_RANK'])
+            torch.cuda.set_device(self.rank % num_gpus)
+            dist.init_process_group(backend='nccl', init_method='env://')
+            self.num_gpus = dist.get_world_size()
+        else:
+            # Not in a distributed launch. Default to single GPU.
+            self.rank = 0
+            self.num_gpus = 1
+            if torch.cuda.device_count() > 0:
+                torch.cuda.set_device(self.rank)
 
     def write_log(self, log_str):
         if self.rank == 0:

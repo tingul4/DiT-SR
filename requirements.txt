@@ -19,3 +19,4 @@ einops
 imageio
 transformers<4.36.0
 tensorboard
+pyiqa
